@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 800" width="1160" height="800">
+  <defs>
+    <style>
+      .font-sans { font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; }
+      .title-lg { font-size: 20px; font-weight: 700; fill: #1F1D1A; }
+      .title-md { font-size: 17px; font-weight: 700; fill: #1F1D1A; }
+      .title-white { font-size: 22px; font-weight: 700; fill: #FFFFFF; }
+      .sub-gray { font-size: 12.5px; fill: #78736A; }
+      .sub-dark { font-size: 12.5px; fill: #A8A29A; }
+      .card-text { font-size: 14px; font-weight: 500; fill: #2B2824; }
+      .dark-desc { font-size: 13px; fill: #D6D1CA; }
+      .badge-text { font-size: 12.5px; font-weight: 600; fill: #E87D55; }
+      .accent-text { font-size: 13px; font-weight: 600; fill: #C85A32; }
+      .num-text { font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#C85A32"/>
+    </marker>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8C867E"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#1E1B18" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1160" height="800" rx="16" fill="#FAF8F5"/>
+
+  <!-- Top Auto-Loop Return Line -->
+  <path d="M 1018 82 L 1018 36 L 580 36 L 580 74" fill="none" stroke="#C85A32" stroke-width="1.8" stroke-dasharray="6,5" marker-end="url(#arrow-orange)"/>
+  <rect x="598" y="18" width="402" height="36" rx="18" fill="#FDF3EE" stroke="#C85A32" stroke-width="1.5"/>
+  <text x="799" y="41" text-anchor="middle" class="font-sans accent-text">自动闭环：自己干完 · 到点复查 · 数据反哺下一步</text>
+
+  <!-- ==================== 1. Left Column: Event Plugins ==================== -->
+  <rect x="32" y="82" width="220" height="368" rx="14" fill="#FFFFFF" stroke="#B5AFA6" stroke-width="1.5" stroke-dasharray="6,5"/>
+  <text x="52" y="114" class="font-sans title-md">事件插件</text>
+  <text x="52" y="135" class="font-sans sub-gray">负责发现新任务与异常</text>
+
+  <g transform="translate(48, 156)">
+    <rect width="188" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="94" y="27" text-anchor="middle" class="font-sans card-text">热点监控 / 定时选题</text>
+  </g>
+  <g transform="translate(48, 212)">
+    <rect width="188" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="94" y="27" text-anchor="middle" class="font-sans card-text">新素材 / 成品入库</text>
+  </g>
+  <g transform="translate(48, 268)">
+    <rect width="188" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="94" y="27" text-anchor="middle" class="font-sans card-text">定时回查状态与数据</text>
+  </g>
+  <g transform="translate(48, 324)">
+    <rect width="188" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="94" y="27" text-anchor="middle" class="font-sans card-text">评论 / 风控 / 扫码告警</text>
+  </g>
+  <circle cx="128" cy="408" r="3" fill="#8C867E"/>
+  <circle cx="142" cy="408" r="3" fill="#8C867E"/>
+  <circle cx="156" cy="408" r="3" fill="#8C867E"/>
+
+  <!-- Arrow 1: Left -> Center -->
+  <line x1="252" y1="248" x2="300" y2="248" stroke="#C85A32" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <circle cx="278" cy="222" r="12" fill="#C85A32"/>
+  <text x="278" y="227" text-anchor="middle" class="font-sans num-text">1</text>
+  <text x="278" y="268" text-anchor="middle" class="font-sans accent-text">新事件</text>
+
+  <!-- ==================== 2. Center Column: Autoloop Kernel ==================== -->
+  <rect x="308" y="82" width="544" height="368" rx="16" fill="#1C1917" stroke="#C85A32" stroke-width="2" filter="url(#shadow)"/>
+  <text x="332" y="118" class="font-sans title-white">Agent 调度内核（Autoloop 范式）</text>
+  <text x="828" y="116" text-anchor="end" class="font-sans sub-dark">本地常驻 · 确定性底座</text>
+
+  <!-- Sub-banner -->
+  <rect x="330" y="136" width="500" height="58" rx="10" fill="#2A2623" stroke="#3D3833" stroke-width="1"/>
+  <text x="580" y="160" text-anchor="middle" class="font-sans" font-size="15" font-weight="700" fill="#FFFFFF">按规则与账号画像分派任务</text>
+  <text x="580" y="181" text-anchor="middle" class="font-sans sub-dark">决定派给哪个 Agent / Skill · 同内容自动合并与幂等防重发</text>
+
+  <!-- 4 Core Guarantees -->
+  <g transform="translate(330, 208)">
+    <rect width="500" height="48" rx="8" fill="#25211E" stroke="#35302B" stroke-width="1"/>
+    <rect x="12" y="10" width="96" height="28" rx="6" fill="#36221B" stroke="#C85A32" stroke-width="1"/>
+    <text x="60" y="29" text-anchor="middle" class="font-sans badge-text">挂起零消耗</text>
+    <text x="122" y="29" class="font-sans dark-desc">等你飞书批阅时进程退出，不烧 Token，拍板后无缝续跑</text>
+  </g>
+
+  <g transform="translate(330, 266)">
+    <rect width="500" height="48" rx="8" fill="#25211E" stroke="#35302B" stroke-width="1"/>
+    <rect x="12" y="10" width="96" height="28" rx="6" fill="#36221B" stroke="#C85A32" stroke-width="1"/>
+    <text x="60" y="29" text-anchor="middle" class="font-sans badge-text">事件溯源</text>
+    <text x="122" y="29" class="font-sans dark-desc">每条内容与账号状态全可追溯，失败单点恢复、绝不重发</text>
+  </g>
+
+  <g transform="translate(330, 324)">
+    <rect width="500" height="48" rx="8" fill="#25211E" stroke="#35302B" stroke-width="1"/>
+    <rect x="12" y="10" width="96" height="28" rx="6" fill="#36221B" stroke="#C85A32" stroke-width="1"/>
+    <text x="60" y="29" text-anchor="middle" class="font-sans badge-text">指令数据分离</text>
+    <text x="122" y="29" class="font-sans dark-desc">外部热榜/评论进不了系统提示词，无法越权改配置与发稿</text>
+  </g>
+
+  <g transform="translate(330, 382)">
+    <rect width="500" height="48" rx="8" fill="#25211E" stroke="#35302B" stroke-width="1"/>
+    <rect x="12" y="10" width="96" height="28" rx="6" fill="#36221B" stroke="#C85A32" stroke-width="1"/>
+    <text x="60" y="29" text-anchor="middle" class="font-sans badge-text">熔断兜底</text>
+    <text x="122" y="29" class="font-sans dark-desc">重试超限或触发风控自动停下转飞书，不烧光额度不误操作</text>
+  </g>
+
+  <!-- Arrows 2 & 3: Center <-> Right -->
+  <line x1="852" y1="226" x2="900" y2="226" stroke="#C85A32" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <circle cx="878" cy="202" r="12" fill="#C85A32"/>
+  <text x="878" y="207" text-anchor="middle" class="font-sans num-text">2</text>
+  <text x="878" y="246" text-anchor="middle" class="font-sans accent-text">派活</text>
+
+  <line x1="908" y1="306" x2="860" y2="306" stroke="#C85A32" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <circle cx="880" cy="282" r="12" fill="#C85A32"/>
+  <text x="880" y="287" text-anchor="middle" class="font-sans num-text">3</text>
+  <text x="880" y="326" text-anchor="middle" class="font-sans accent-text">交结果</text>
+
+  <!-- ==================== 3. Right Column: Agent & Skill Plugins ==================== -->
+  <rect x="908" y="82" width="220" height="368" rx="14" fill="#FFFFFF" stroke="#B5AFA6" stroke-width="1.5" stroke-dasharray="6,5"/>
+  <text x="928" y="114" class="font-sans title-md">Agent 与 Skill 插件</text>
+  <text x="928" y="135" class="font-sans sub-gray">负责干活的 AI 与执行器</text>
+
+  <g transform="translate(924, 156)">
+    <rect width="188" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="94" y="27" text-anchor="middle" class="font-sans card-text">选题与策划（Easel）</text>
+  </g>
+  <g transform="translate(924, 212)">
+    <rect width="188" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="94" y="27" text-anchor="middle" class="font-sans card-text">生产与多平台适配</text>
+  </g>
+  <g transform="translate(924, 268)">
+    <rect width="188" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="94" y="27" text-anchor="middle" class="font-sans card-text">分发器（AiToEarn 等）</text>
+  </g>
+  <g transform="translate(924, 324)">
+    <rect width="188" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="94" y="27" text-anchor="middle" class="font-sans card-text">归因复盘与画像进化</text>
+  </g>
+  <circle cx="1004" cy="408" r="3" fill="#8C867E"/>
+  <circle cx="1018" cy="408" r="3" fill="#8C867E"/>
+  <circle cx="1032" cy="408" r="3" fill="#8C867E"/>
+
+  <!-- ==================== 4. Human-in-the-Loop (Feishu) ==================== -->
+  <!-- Arrow 4: Center -> Channel -->
+  <line x1="670" y1="450" x2="670" y2="522" stroke="#C85A32" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <circle cx="670" cy="486" r="12" fill="#C85A32"/>
+  <text x="670" y="491" text-anchor="middle" class="font-sans num-text">4</text>
+  <text x="692" y="491" class="font-sans accent-text">关键决策 / 拿不准才发卡片问你</text>
+
+  <!-- Arrow 5: You -> Center -->
+  <path d="M 308 530 L 308 486 L 472 486 L 472 458" fill="none" stroke="#C85A32" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <circle cx="394" cy="486" r="12" fill="#C85A32"/>
+  <text x="394" y="491" text-anchor="middle" class="font-sans num-text">5</text>
+  <text x="294" y="491" text-anchor="end" class="font-sans accent-text">点一下选项，接着干完</text>
+
+  <!-- User Box: You -->
+  <rect x="210" y="530" width="196" height="104" rx="16" fill="#FDF3EE" stroke="#C85A32" stroke-width="2"/>
+  <text x="308" y="576" text-anchor="middle" class="font-sans" font-size="24" font-weight="800" fill="#C85A32">你</text>
+  <text x="308" y="606" text-anchor="middle" class="font-sans" font-size="13.5" font-weight="600" fill="#5C3B2E">只管批奏折 · 做选择题</text>
+
+  <!-- Bidirectional Arrow: You <-> Channel -->
+  <line x1="414" y1="582" x2="462" y2="582" stroke="#C85A32" stroke-width="2" marker-start="url(#arrow-orange)" marker-end="url(#arrow-orange)"/>
+
+  <!-- Channel Box -->
+  <rect x="470" y="530" width="658" height="104" rx="14" fill="#FFFFFF" stroke="#B5AFA6" stroke-width="1.5" stroke-dasharray="6,5"/>
+  <text x="492" y="558" class="font-sans title-md">交互通道</text>
+  <text x="572" y="558" class="font-sans sub-gray">把选题奏折、审核卡片与扫码提示送到手边</text>
+
+  <g transform="translate(492, 574)">
+    <rect width="268" height="44" rx="8" fill="#FDF3EE" stroke="#C85A32" stroke-width="1.5"/>
+    <text x="134" y="27" text-anchor="middle" class="font-sans" font-size="14" font-weight="700" fill="#C85A32">飞书卡片（主入口 · 批阅/选择题）</text>
+  </g>
+  <g transform="translate(778, 574)">
+    <rect width="156" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="78" y="27" text-anchor="middle" class="font-sans card-text">桌面通知 / 告警</text>
+  </g>
+  <g transform="translate(950, 574)">
+    <rect width="156" height="44" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="78" y="27" text-anchor="middle" class="font-sans card-text">扫码人工兜底</text>
+  </g>
+
+  <!-- ==================== 5. Bottom Pipeline Bar ==================== -->
+  <rect x="32" y="670" width="1096" height="98" rx="14" fill="#FFFFFF" stroke="#B5AFA6" stroke-width="1.5" stroke-dasharray="6,5"/>
+  <text x="56" y="712" class="font-sans title-md">自媒体运营流水线</text>
+  <text x="56" y="736" class="font-sans sub-gray">端到端闭环示例（事件 + Agent）</text>
+
+  <!-- 5 Pipeline Stages -->
+  <g transform="translate(318, 695)">
+    <rect width="132" height="48" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="66" y="29" text-anchor="middle" class="font-sans card-text">热点选题</text>
+  </g>
+  <line x1="454" y1="719" x2="476" y2="719" stroke="#8C867E" stroke-width="1.8" marker-end="url(#arrow-gray)"/>
+
+  <g transform="translate(482, 695)">
+    <rect width="132" height="48" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="66" y="29" text-anchor="middle" class="font-sans card-text">内容生产</text>
+  </g>
+  <line x1="618" y1="719" x2="640" y2="719" stroke="#8C867E" stroke-width="1.8" marker-end="url(#arrow-gray)"/>
+
+  <g transform="translate(646, 695)">
+    <rect width="132" height="48" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="66" y="29" text-anchor="middle" class="font-sans card-text">平台适配</text>
+  </g>
+  <line x1="782" y1="719" x2="804" y2="719" stroke="#8C867E" stroke-width="1.8" marker-end="url(#arrow-gray)"/>
+
+  <g transform="translate(810, 695)">
+    <rect width="132" height="48" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="66" y="29" text-anchor="middle" class="font-sans card-text">幂等分发</text>
+  </g>
+  <line x1="946" y1="719" x2="968" y2="719" stroke="#8C867E" stroke-width="1.8" marker-end="url(#arrow-gray)"/>
+
+  <g transform="translate(974, 695)">
+    <rect width="132" height="48" rx="8" fill="#F4F2EE" stroke="#E5E1D8" stroke-width="1"/>
+    <text x="66" y="29" text-anchor="middle" class="font-sans card-text">复盘归因</text>
+  </g>
+</svg>

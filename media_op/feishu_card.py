@@ -1,0 +1,308 @@
+"""Minimal Feishu Card 2.0 approval builder, HTTP sender, and callback handler."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .ledger import PublishLedger, PublishTask
+
+FEISHU_BASE_URL = "https://open.feishu.cn/open-apis"
+
+
+@dataclass(frozen=True)
+class ApprovalOption:
+    key: str
+    label: str
+    description: str
+    approved: bool
+
+
+DEFAULT_OPTIONS = (
+    ApprovalOption("approve", "确认发布", "按当前适配标题与素材立即分发", True),
+    ApprovalOption("draft_only", "仅存草稿", "保留人工最终检查后再手动公开", False),
+    ApprovalOption("reject", "暂不发布", "挂起本条任务并等待修改", False),
+)
+
+
+def load_env(env_path: str | Path = ".env") -> dict[str, str]:
+    """Load key=value pairs from .env without overriding already-set env vars."""
+    path = Path(env_path)
+    loaded: dict[str, str] = {}
+    if not path.exists():
+        return loaded
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        loaded[key] = value
+        os.environ.setdefault(key, value)
+    return loaded
+
+
+def build_approval_card(
+    task: PublishTask,
+    options: tuple[ApprovalOption, ...] = DEFAULT_OPTIONS,
+    recommend_key: str = "approve",
+) -> dict[str, Any]:
+    """Build Feishu Card 2.0 JSON with interactive_container choices + optional form."""
+    elements: list[dict[str, Any]] = [
+        {
+            "tag": "markdown",
+            "content": (
+                f"**内容编号**：`{task.content_id}` ({task.variant})\n"
+                f"**目标渠道**：`{task.platform}` · 账号 `{task.account_id}`\n"
+                f"**拟定标题**：{task.title or '（未设置标题）'}\n"
+                f"**幂等键**：`{task.idempotency_key}`"
+            ),
+        },
+        {"tag": "hr"},
+    ]
+
+    for opt in options:
+        is_rec = opt.key == recommend_key
+        prefix = "【推荐】" if is_rec else ""
+        elements.append(
+            {
+                "tag": "interactive_container",
+                "width": "fill",
+                "padding": "8px 12px",
+                "background_style": "blue-50" if is_rec else "grey-50",
+                "has_border": True,
+                "border_color": "blue" if is_rec else "grey",
+                "corner_radius": "8px",
+                "behaviors": [
+                    {
+                        "type": "callback",
+                        "value": {
+                            "action": "media_approval_choice",
+                            "idempotency_key": task.idempotency_key,
+                            "choice_key": opt.key,
+                            "approved": opt.approved,
+                        },
+                    }
+                ],
+                "elements": [
+                    {
+                        "tag": "markdown",
+                        "content": f"**{prefix}{opt.label}**\n{opt.description}",
+                    }
+                ],
+            }
+        )
+
+    elements.append(
+        {
+            "tag": "form",
+            "name": "approval_feedback_form",
+            "elements": [
+                {
+                    "tag": "input",
+                    "name": "comment",
+                    "placeholder": {"tag": "plain_text", "content": "可选：补充批注或修改意见"},
+                    "width": "fill",
+                },
+                {
+                    "tag": "button",
+                    "name": "submit_reject_with_comment",
+                    "text": {"tag": "plain_text", "content": "提交批注并打回"},
+                    "type": "default",
+                    "form_action_type": "submit",
+                    "value": {
+                        "action": "media_approval_choice",
+                        "idempotency_key": task.idempotency_key,
+                        "choice_key": "reject",
+                        "approved": False,
+                    },
+                },
+            ],
+        }
+    )
+
+    return {
+        "schema": "2.0",
+        "config": {"update_multi": True},
+        "header": {
+            "title": {"tag": "plain_text", "content": f"内容发布批阅 · {task.platform}"},
+            "template": "blue",
+        },
+        "body": {"elements": elements},
+    }
+
+
+def build_decided_card(task: PublishTask, choice_label: str, operator_id: str, comment: str = "") -> dict[str, Any]:
+    """Build patched Feishu Card 2.0 removing interactive buttons after decision."""
+    note = f"\n**批注**：{comment}" if comment else ""
+    template = "green" if task.status.value == "approved" else "orange"
+    return {
+        "schema": "2.0",
+        "config": {"update_multi": True},
+        "header": {
+            "title": {"tag": "plain_text", "content": f"已批阅：{choice_label} · {task.platform}"},
+            "template": template,
+        },
+        "body": {
+            "elements": [
+                {
+                    "tag": "markdown",
+                    "content": (
+                        f"**内容编号**：`{task.content_id}` ({task.variant})\n"
+                        f"**目标渠道**：`{task.platform}` · 账号 `{task.account_id}`\n"
+                        f"**最终状态**：`{task.status.value}`\n"
+                        f"**批阅人**：`{operator_id}`{note}"
+                    ),
+                }
+            ]
+        },
+    }
+
+
+def handle_card_callback(
+    event: dict[str, Any],
+    ledger: PublishLedger,
+    allowed_operators: set[str] | None = None,
+) -> dict[str, Any]:
+    """Verify operator_id & message_id, update ledger, and return patched card response."""
+    operator_id = str(event.get("operator", {}).get("open_id") or event.get("open_id") or "").strip()
+    message_id = str(event.get("context", {}).get("open_message_id") or event.get("open_message_id") or "").strip()
+    action_value = event.get("action", {}).get("value") or {}
+    form_value = event.get("action", {}).get("form_value") or {}
+
+    if not operator_id or not message_id:
+        raise ValueError("Missing operator open_id or open_message_id in callback event")
+    if allowed_operators and operator_id not in allowed_operators:
+        raise PermissionError(f"Operator {operator_id} is not authorized to approve tasks")
+
+    idempotency_key = str(action_value.get("idempotency_key") or "").strip()
+    approved = bool(action_value.get("approved", False))
+    choice_key = str(action_value.get("choice_key") or ("approve" if approved else "reject"))
+    comment = str(form_value.get("comment") or "").strip()
+
+    updated_task = ledger.record_decision(
+        idempotency_key=idempotency_key,
+        message_id=message_id,
+        operator_id=operator_id,
+        approved=approved,
+        comment=comment,
+    )
+    label_map = {opt.key: opt.label for opt in DEFAULT_OPTIONS}
+    patched_card = build_decided_card(updated_task, label_map.get(choice_key, choice_key), operator_id, comment)
+    return {"card": {"type": "raw", "data": patched_card}}
+
+
+class FeishuClient:
+    """Thin stdlib HTTP client for Feishu Open API (token, send card, patch card)."""
+
+    def __init__(self, app_id: str, app_secret: str, base_url: str = FEISHU_BASE_URL) -> None:
+        if not app_id or not app_secret or app_id.startswith("cli_xxx"):
+            raise ValueError("Valid FEISHU_APP_ID and FEISHU_APP_SECRET are required")
+        self.app_id = app_id
+        self.app_secret = app_secret
+        self.base_url = base_url.rstrip("/")
+
+    def _request(self, method: str, path: str, body: dict[str, Any], token: str | None = None) -> dict[str, Any]:
+        headers = {"Content-Type": "application/json; charset=utf-8"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request(
+            f"{self.base_url}{path}",
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Feishu HTTP {exc.code}: {detail}") from exc
+        if data.get("code", 0) != 0:
+            raise RuntimeError(f"Feishu API error {data.get('code')}: {data.get('msg')}")
+        return data
+
+    def get_tenant_access_token(self) -> str:
+        res = self._request(
+            "POST",
+            "/auth/v3/tenant_access_token/internal",
+            {"app_id": self.app_id, "app_secret": self.app_secret},
+        )
+        return str(res["tenant_access_token"])
+
+    def send_card(self, receive_id: str, receive_id_type: str, card: dict[str, Any], uuid: str) -> str:
+        token = self.get_tenant_access_token()
+        res = self._request(
+            "POST",
+            f"/im/v1/messages?receive_id_type={receive_id_type}",
+            {
+                "receive_id": receive_id,
+                "msg_type": "interactive",
+                "content": json.dumps(card, ensure_ascii=False),
+                "uuid": uuid,
+            },
+            token=token,
+        )
+        return str(res["data"]["message_id"])
+
+    def patch_card(self, message_id: str, card: dict[str, Any]) -> None:
+        token = self.get_tenant_access_token()
+        self._request(
+            "PATCH",
+            f"/im/v1/messages/{message_id}",
+            {"content": json.dumps(card, ensure_ascii=False)},
+            token=token,
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Send or dry-run a Feishu approval card.")
+    parser.add_argument("--env", default=".env", help="Path to .env file")
+    parser.add_argument("--content-id", default="demo-001")
+    parser.add_argument("--variant", default="vertical-video")
+    parser.add_argument("--platform", default="bilibili")
+    parser.add_argument("--account-id", default="main-test")
+    parser.add_argument("--title", default="测试发布：AI 自动化工作流演示")
+    parser.add_argument("--dry-run", action="store_true", help="Print card JSON without calling Feishu API")
+    args = parser.parse_args()
+
+    load_env(args.env)
+    db_path = ":memory:" if args.dry_run else os.environ.get("LEDGER_DB_PATH", "data/media_ledger.db")
+    ledger = PublishLedger(db_path)
+    task = ledger.register_task(
+        content_id=args.content_id,
+        variant=args.variant,
+        platform=args.platform,
+        account_id=args.account_id,
+        title=args.title,
+    )
+    card = build_approval_card(task)
+
+    if args.dry_run:
+        print(json.dumps(card, ensure_ascii=False, indent=2))
+        return 0
+
+    client = FeishuClient(
+        app_id=os.environ.get("FEISHU_APP_ID", ""),
+        app_secret=os.environ.get("FEISHU_APP_SECRET", ""),
+    )
+    receive_id = os.environ.get("FEISHU_RECEIVE_ID", "")
+    receive_id_type = os.environ.get("FEISHU_RECEIVE_ID_TYPE", "chat_id")
+    if not receive_id or receive_id.startswith("oc_xxx"):
+        raise ValueError("Valid FEISHU_RECEIVE_ID is required in .env")
+
+    message_id = client.send_card(receive_id, receive_id_type, card, uuid=task.idempotency_key[:50])
+    ledger.bind_approval_card(task.idempotency_key, message_id)
+    print(f"Sent Feishu approval card: message_id={message_id}, key={task.idempotency_key}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
