@@ -1,6 +1,6 @@
 # media-operation
 
-本地优先、Agent-Native 的自媒体自动化生产与多平台运营系统：基于 **Easel 底座 + Autoloop 飞书拍板范式 + 幂等 SQLite 台账 + 可插拔发布扩展**。
+本地优先、Agent-Native 的自媒体自动化生产与多平台运营系统：基于 **Easel 底座 + 飞书 Bot 拍板 + 幂等 SQLite 台账 + 可插拔发布扩展**。
 
 ## 核心架构
 

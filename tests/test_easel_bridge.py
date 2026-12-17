@@ -28,7 +28,7 @@ class EaselBridgeTests(unittest.TestCase):
         status = check_easel_readiness()
         self.assertIn("env_configured", status)
         cmd = build_patrol_schtasks_command()
-        self.assertIn("MediaAutoloopPatrol", cmd)
+        self.assertIn("MediaOpPatrol", cmd)
         self.assertIn("media_op.autopilot patrol", cmd)
 
 

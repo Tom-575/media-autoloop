@@ -75,11 +75,11 @@ def build_patrol_schtasks_command(
 ) -> str:
     """Build a non-admin Windows schtasks command for daily cookie health patrol."""
     cmd = f'cmd /c "cd /d {repo_dir} && "{python_bin}" -m media_op.autopilot patrol"'
-    return f'schtasks /Create /TN "MediaAutoloopPatrol" /TR "{cmd}" /SC DAILY /ST {time_hhmm} /F'
+    return f'schtasks /Create /TN "MediaOpPatrol" /TR "{cmd}" /SC DAILY /ST {time_hhmm} /F'
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Easel <-> media-autoloop bridge.")
+    parser = argparse.ArgumentParser(description="Easel <-> media_op bridge.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_manifest = sub.add_parser("manifest", help="Generate manifest JSON from a film/Easel project dir.")

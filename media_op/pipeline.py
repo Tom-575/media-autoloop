@@ -59,7 +59,7 @@ def run_project_pipeline(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run end-to-end media-autoloop pipeline.")
+    parser = argparse.ArgumentParser(description="Run end-to-end media_op pipeline.")
     parser.add_argument("--project-dir", required=True, help="Film/Easel project directory with storyboard.json")
     parser.add_argument("--env", default=".env")
     parser.add_argument("--dry-run", action="store_true")
