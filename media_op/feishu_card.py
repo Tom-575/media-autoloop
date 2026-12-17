@@ -261,6 +261,57 @@ class FeishuClient:
             token=token,
         )
 
+    def upload_image(self, image_path: str | Path, image_type: str = "message") -> str:
+        """Upload a local PNG/JPG image to Feishu and return its image_key."""
+        path = Path(image_path)
+        raw = path.read_bytes()
+        boundary = "----MediaOpFeishuBoundary7MA4YWxkTrZu0gW"
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="image_type"\r\n\r\n{image_type}\r\n'
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="image"; filename="{path.name}"\r\n'
+            f"Content-Type: image/png\r\n\r\n"
+        ).encode("utf-8") + raw + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+        token = self.get_tenant_access_token()
+        req = urllib.request.Request(
+            f"{self.base_url}/im/v1/images",
+            data=body,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Feishu upload_image HTTP {exc.code}: {detail}") from exc
+        if data.get("code", 0) != 0:
+            raise RuntimeError(f"Feishu upload_image error {data.get('code')}: {data.get('msg')}")
+        return str(data["data"]["image_key"])
+
+
+def build_qr_login_card(platform: str, image_key: str, instruction: str) -> dict[str, Any]:
+    """Build Feishu Card 2.0 embedding a QR code image for platform login."""
+    return {
+        "schema": "2.0",
+        "config": {"update_multi": True},
+        "header": {
+            "title": {"tag": "plain_text", "content": f"请扫码登录 · {platform}"},
+            "template": "blue",
+        },
+        "body": {
+            "elements": [
+                {"tag": "markdown", "content": instruction},
+                {"tag": "img", "img_key": image_key, "alt": {"tag": "plain_text", "content": f"{platform} 登录二维码"}},
+            ]
+        },
+    }
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Send or dry-run a Feishu approval card.")

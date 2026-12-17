@@ -109,6 +109,37 @@ def create_accounts_bitable(
     return {"app_token": app_token, "table_id": table_id, "url": app_url}
 
 
+def update_account_status_in_bitable(
+    client: FeishuClient,
+    app_token: str,
+    table_id: str,
+    platform: str,
+    account_id: str,
+    status: str,
+    verified_at: str,
+) -> bool:
+    """Find matching (platform, account_id) record in Bitable and update its status."""
+    token = client.get_tenant_access_token()
+    res = client._request(
+        "GET",
+        f"/bitable/v1/apps/{app_token}/tables/{table_id}/records?page_size=100",
+        {},
+        token=token,
+    )
+    for item in res.get("data", {}).get("items", []):
+        fields = item.get("fields", {})
+        if fields.get("平台") == platform and fields.get("账号ID") == account_id:
+            record_id = item["record_id"]
+            client._request(
+                "PUT",
+                f"/bitable/v1/apps/{app_token}/tables/{table_id}/records/{record_id}",
+                {"fields": {"登录状态": status, "最近验证时间": verified_at}},
+                token=token,
+            )
+            return True
+    return False
+
+
 def render_accounts_markdown(accounts: tuple[AccountEntry, ...] = DEFAULT_ACCOUNTS, bitable_url: str = "") -> str:
     """Render a clean local Markdown mirror of the account persistence table."""
     lines = [
