@@ -109,6 +109,43 @@ def create_accounts_bitable(
     return {"app_token": app_token, "table_id": table_id, "url": app_url}
 
 
+def cleanup_default_bitable_noise(client: FeishuClient, app_token: str, table_id: str) -> dict[str, int]:
+    """Remove Feishu's auto-created blank rows and unused default columns ('文本', '单选', '日期', '附件')."""
+    token = client.get_tenant_access_token()
+    recs = client._request(
+        "GET",
+        f"/bitable/v1/apps/{app_token}/tables/{table_id}/records?page_size=100",
+        {},
+        token=token,
+    ).get("data", {}).get("items", [])
+    empty_ids = [r["record_id"] for r in recs if not r.get("fields")]
+    if empty_ids:
+        client._request(
+            "POST",
+            f"/bitable/v1/apps/{app_token}/tables/{table_id}/records/batch_delete",
+            {"records": empty_ids},
+            token=token,
+        )
+
+    deleted_fields = 0
+    fields = client._request(
+        "GET",
+        f"/bitable/v1/apps/{app_token}/tables/{table_id}/fields",
+        {},
+        token=token,
+    ).get("data", {}).get("items", [])
+    for f in fields:
+        if f.get("field_name") in {"单选", "日期", "附件", "文本"}:
+            fid = f["field_id"]
+            try:
+                client._request("DELETE", f"/bitable/v1/apps/{app_token}/tables/{table_id}/fields/{fid}", {}, token=token)
+                deleted_fields += 1
+            except Exception:
+                # Feishu does not allow deleting the primary first column; leave it if primary.
+                pass
+    return {"deleted_rows": len(empty_ids), "deleted_fields": deleted_fields}
+
+
 def update_account_status_in_bitable(
     client: FeishuClient,
     app_token: str,
