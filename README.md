@@ -16,6 +16,7 @@ media_operation/
 │   ├── feishu_daemon.py  # 单实例飞书事件/卡片回调路由与本地服务
 │   ├── publisher.py      # 可插拔渠道适配器（B站/抖音/X）与发布编排器
 │   ├── autopilot.py      # 规则驱动的多平台自动分发与 Cookie 巡检
+│   ├── pipeline.py       # 一键端到端流水线（成片 → 分发 → 复盘快照）
 │   ├── easel_bridge.py   # Easel/成片目录转 manifest 桥梁与定时巡检生成器
 │   ├── analytics.py      # 24h/7d 数据快照归因与飞书运营复盘日报
 │   ├── channels_extra.py # WordPress REST API 长文与播客 RSS 校验适配器
