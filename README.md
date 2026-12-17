@@ -17,6 +17,8 @@ media_operation/
 │   ├── publisher.py      # 可插拔渠道适配器（B站/抖音/X）与发布编排器
 │   ├── autopilot.py      # 规则驱动的多平台自动分发与 Cookie 巡检
 │   ├── easel_bridge.py   # Easel/成片目录转 manifest 桥梁与定时巡检生成器
+│   ├── analytics.py      # 24h/7d 数据快照归因与飞书运营复盘日报
+│   ├── channels_extra.py # WordPress REST API 长文与播客 RSS 校验适配器
 │   ├── bili_qr.py        # B站 TV 端扫码推飞书卡片 & 自动持久化 Cookie
 │   └── accounts.py       # 平台持久化账号台账 & 飞书多维表格同步
 ├── tests/
