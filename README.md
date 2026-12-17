@@ -15,6 +15,7 @@ media_operation/
 │   ├── feishu_card.py    # 飞书卡片 2.0 批阅构建、发送、传图与回调校验
 │   ├── feishu_daemon.py  # 单实例飞书事件/卡片回调路由与本地服务
 │   ├── publisher.py      # 可插拔渠道适配器（B站/抖音/X）与发布编排器
+│   ├── autopilot.py      # 规则驱动的多平台自动分发与 Cookie 巡检
 │   ├── bili_qr.py        # B站 TV 端扫码推飞书卡片 & 自动持久化 Cookie
 │   └── accounts.py       # 平台持久化账号台账 & 飞书多维表格同步
 ├── tests/
