@@ -5,13 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
 from .analytics import AnalyticsStore, build_review_card
 from .autopilot import DEFAULT_RULES, PlatformRule, build_platform_request
+from .dsbot_bridge import DSBotError, DSBotReporter
 from .easel_bridge import check_easel_readiness, storyboard_to_manifest
-from .feishu_card import FeishuClient, load_env
+from .feishu_card import load_env
 from .ledger import PublishLedger, TaskStatus
 from .publisher import (
     EaselBilibiliAdapter,
@@ -64,6 +66,7 @@ def main() -> int:
     parser.add_argument("--env", default=".env")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--notify-feishu", action="store_true")
+    parser.add_argument("--notify-dsbot", action="store_true", help="also forward the event summary to DSbot media_Bot")
     args = parser.parse_args()
 
     load_env(args.env)
@@ -82,15 +85,29 @@ def main() -> int:
     report = run_project_pipeline(args.project_dir, ledger, analytics, adapters, rules=rules)
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
-    if args.notify_feishu:
-        client = FeishuClient(os.environ["FEISHU_APP_ID"], os.environ["FEISHU_APP_SECRET"])
-        card = build_review_card(report["analytics"])
-        client.send_card(
-            os.environ["FEISHU_RECEIVE_ID"],
-            os.environ["FEISHU_RECEIVE_ID_TYPE"],
-            card,
-            uuid=f"pipe-{report['content_id']}",
-        )
+    if args.notify_feishu or args.notify_dsbot:
+        try:
+            reporter = DSBotReporter(env_path=args.env)
+            if args.notify_feishu:
+                card = build_review_card(report["analytics"])
+                reporter.report_card(
+                    card,
+                    idempotency_key=f"pipe-{report['content_id']}",
+                    title="Easel 流水线复盘",
+                )
+            if args.notify_dsbot:
+                reporter.report(
+                    (
+                        f"Easel 流水线事件：content_id={report['content_id']}，"
+                        f"分发任务 {len(report['dispatched'])} 条，"
+                        f"请核对台账并决定是否需要人工批阅。"
+                    ),
+                    idempotency_key=f"pipe:{report['content_id']}:{report['dispatched'][0]['idempotency_key'] if report['dispatched'] else 'empty'}",
+                    title="Easel 流水线事件",
+                )
+        except DSBotError as exc:
+            print(json.dumps({"dsbot_error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 1
     return 0
 
 

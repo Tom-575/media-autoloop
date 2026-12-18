@@ -18,13 +18,17 @@ from media_op.publisher import (
 )
 
 
-class FakeFeishuClient:
+class FakeReporter:
     def __init__(self) -> None:
         self.sent_cards: list[dict] = []
 
-    def send_card(self, receive_id: str, receive_id_type: str, card: dict, uuid: str) -> str:
-        self.sent_cards.append({"receive_id": receive_id, "card": card, "uuid": uuid})
-        return "om_fake_card_001"
+    def report_card(self, card: dict, *, idempotency_key: str, title: str | None = None) -> dict:
+        self.sent_cards.append({"card": card, "title": title, "idempotency_key": idempotency_key})
+        return {"runId": "run_fake_card_001"}
+
+    def report(self, text: str, *, idempotency_key: str, title: str | None = None) -> dict:
+        self.sent_cards.append({"card": text, "title": title, "idempotency_key": idempotency_key})
+        return {"runId": "run_fake_card_002"}
 
 
 class FakeAdapter:
@@ -70,13 +74,12 @@ class PublisherAndDaemonTests(unittest.TestCase):
         self.assertIn("twitter-x", x_cmd)
 
     def test_end_to_end_approval_and_idempotent_publish(self) -> None:
-        feishu = FakeFeishuClient()
+        feishu = FakeReporter()
         adapter = FakeAdapter("bilibili")
         orch = PublishOrchestrator(
             ledger=self.ledger,
             adapters={"bilibili": adapter},
-            feishu=feishu,  # type: ignore[arg-type]
-            receive_id="on_test",
+            reporter=feishu,  # type: ignore[arg-type]
         )
         req = PublishRequest(
             idempotency_key="ep-100:v1:bilibili:main-test",

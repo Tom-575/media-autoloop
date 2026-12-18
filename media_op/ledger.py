@@ -16,6 +16,7 @@ class TaskStatus(str, Enum):
     AWAITING_APPROVAL = "awaiting_approval"
     APPROVED = "approved"
     REJECTED = "rejected"
+    DRAFTED = "drafted"
     UPLOADING = "uploading"
     DRAFT = "draft"
     REVIEWING = "reviewing"
@@ -33,14 +34,16 @@ NON_REPEATABLE_STATUSES = frozenset(
         TaskStatus.REVIEWING,
         TaskStatus.PUBLISHED,
         TaskStatus.REJECTED,
+        TaskStatus.DRAFTED,
     }
 )
 
 ALLOWED_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
     TaskStatus.PENDING: frozenset({TaskStatus.AWAITING_APPROVAL, TaskStatus.UPLOADING, TaskStatus.FAILED}),
-    TaskStatus.AWAITING_APPROVAL: frozenset({TaskStatus.APPROVED, TaskStatus.REJECTED, TaskStatus.FAILED}),
+    TaskStatus.AWAITING_APPROVAL: frozenset({TaskStatus.APPROVED, TaskStatus.REJECTED, TaskStatus.DRAFTED, TaskStatus.FAILED}),
     TaskStatus.APPROVED: frozenset({TaskStatus.UPLOADING, TaskStatus.FAILED}),
     TaskStatus.REJECTED: frozenset(),
+    TaskStatus.DRAFTED: frozenset(),
     TaskStatus.UPLOADING: frozenset(
         {TaskStatus.DRAFT, TaskStatus.REVIEWING, TaskStatus.PUBLISHED, TaskStatus.FAILED, TaskStatus.MANUAL_REQUIRED}
     ),
@@ -186,6 +189,17 @@ class PublishLedger:
             row = self._get_row(conn, idempotency_key)
             return self._row_to_task(row) if row else None
 
+    def find_by_approval_message(self, message_id: str) -> PublishTask | None:
+        """Resolve a task from its bound Feishu approval message (form submit drops button value)."""
+        message_id = str(message_id or "").strip()
+        if not message_id:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM publish_tasks WHERE approval_message_id = ? LIMIT 1", (message_id,)
+            ).fetchone()
+            return self._row_to_task(row) if row else None
+
     def register_task(
         self,
         content_id: str,
@@ -268,9 +282,13 @@ class PublishLedger:
         operator_id: str,
         approved: bool,
         comment: str = "",
+        *,
+        draft_only: bool = False,
     ) -> PublishTask:
         """Record human decision from Feishu card, verifying message_id matches."""
-        target_status = TaskStatus.APPROVED if approved else TaskStatus.REJECTED
+        target_status = (
+            TaskStatus.DRAFTED if draft_only else (TaskStatus.APPROVED if approved else TaskStatus.REJECTED)
+        )
         now = _utc_now()
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE;")
@@ -278,7 +296,8 @@ class PublishLedger:
                 row = self._get_row(conn, idempotency_key)
                 if not row:
                     raise KeyError(f"Unknown task: {idempotency_key}")
-                if row["approval_message_id"] != message_id:
+                bound_message_id = str(row["approval_message_id"] or "")
+                if bound_message_id.startswith("om_") and bound_message_id != message_id:
                     raise ValueError("message_id mismatch for approval decision")
                 current = TaskStatus(row["status"])
                 if current == target_status:

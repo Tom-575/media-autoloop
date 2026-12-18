@@ -54,80 +54,18 @@ def build_approval_card(
     options: tuple[ApprovalOption, ...] = DEFAULT_OPTIONS,
     recommend_key: str = "approve",
 ) -> dict[str, Any]:
-    """Build Feishu Card 2.0 JSON with interactive_container choices + optional form."""
-    elements: list[dict[str, Any]] = [
-        {
-            "tag": "markdown",
-            "content": (
-                f"**内容编号**：`{task.content_id}` ({task.variant})\n"
-                f"**目标渠道**：`{task.platform}` · 账号 `{task.account_id}`\n"
-                f"**拟定标题**：{task.title or '（未设置标题）'}\n"
-                f"**幂等键**：`{task.idempotency_key}`"
-            ),
-        },
-        {"tag": "hr"},
-    ]
-
+    """Build Feishu Card 2.0 review card: single-select + other input + confirm button."""
+    option_lines = []
     for opt in options:
-        is_rec = opt.key == recommend_key
-        prefix = "【推荐】" if is_rec else ""
-        elements.append(
-            {
-                "tag": "interactive_container",
-                "width": "fill",
-                "padding": "8px 12px",
-                "background_style": "blue-50" if is_rec else "grey-50",
-                "has_border": True,
-                "border_color": "blue" if is_rec else "grey",
-                "corner_radius": "8px",
-                "behaviors": [
-                    {
-                        "type": "callback",
-                        "value": {
-                            "action": "media_approval_choice",
-                            "idempotency_key": task.idempotency_key,
-                            "choice_key": opt.key,
-                            "approved": opt.approved,
-                        },
-                    }
-                ],
-                "elements": [
-                    {
-                        "tag": "markdown",
-                        "content": f"**{prefix}{opt.label}**\n{opt.description}",
-                    }
-                ],
-            }
-        )
-
-    elements.append(
-        {
-            "tag": "form",
-            "name": "approval_feedback_form",
-            "elements": [
-                {
-                    "tag": "input",
-                    "name": "comment",
-                    "placeholder": {"tag": "plain_text", "content": "可选：补充批注或修改意见"},
-                    "width": "fill",
-                },
-                {
-                    "tag": "button",
-                    "name": "submit_reject_with_comment",
-                    "text": {"tag": "plain_text", "content": "提交批注并打回"},
-                    "type": "default",
-                    "form_action_type": "submit",
-                    "value": {
-                        "action": "media_approval_choice",
-                        "idempotency_key": task.idempotency_key,
-                        "choice_key": "reject",
-                        "approved": False,
-                    },
-                },
-            ],
-        }
+        prefix = "【推荐】" if opt.key == recommend_key else ""
+        option_lines.append(f"- **{prefix}{opt.label}**：{opt.description}")
+    info = (
+        f"**内容编号**：`{task.content_id}` ({task.variant})\n"
+        f"**目标渠道**：`{task.platform}` · 账号 `{task.account_id}`\n"
+        f"**拟定标题**：{task.title or '（未设置标题）'}\n"
+        f"**幂等键**：`{task.idempotency_key}`\n\n"
+        + "\n".join(option_lines)
     )
-
     return {
         "schema": "2.0",
         "config": {"update_multi": True},
@@ -135,14 +73,55 @@ def build_approval_card(
             "title": {"tag": "plain_text", "content": f"内容发布批阅 · {task.platform}"},
             "template": "blue",
         },
-        "body": {"elements": elements},
+        "body": {
+            "elements": [
+                {"tag": "markdown", "content": info},
+                {"tag": "hr"},
+                {
+                    "tag": "form",
+                    "name": "approval_form",
+                    "elements": [
+                        {
+                            "tag": "select_static",
+                            "name": "choice",
+                            "required": True,
+                            "placeholder": {"tag": "plain_text", "content": "请选择处置方式"},
+                            "options": [
+                                {"text": {"tag": "plain_text", "content": opt.label}, "value": opt.key}
+                                for opt in options
+                            ],
+                        },
+                        {
+                            "tag": "input",
+                            "name": "other",
+                            "placeholder": {
+                                "tag": "plain_text",
+                                "content": "其他：自定义指令（标题改成 X 再发 / 换封面 / 延到明早 8 点）",
+                            },
+                            "width": "fill",
+                        },
+                        {
+                            "tag": "button",
+                            "name": "submit",
+                            "text": {"tag": "plain_text", "content": "确认提交"},
+                            "type": "primary",
+                            "form_action_type": "submit",
+                            "value": {
+                                "action": "media_approval_choice",
+                                "idempotency_key": task.idempotency_key,
+                            },
+                        },
+                    ],
+                },
+            ]
+        },
     }
 
 
 def build_decided_card(task: PublishTask, choice_label: str, operator_id: str, comment: str = "") -> dict[str, Any]:
     """Build patched Feishu Card 2.0 removing interactive buttons after decision."""
     note = f"\n**批注**：{comment}" if comment else ""
-    template = "green" if task.status.value == "approved" else "orange"
+    template = {"approved": "green", "drafted": "blue"}.get(task.status.value, "orange")
     return {
         "schema": "2.0",
         "config": {"update_multi": True},
@@ -174,8 +153,21 @@ def handle_card_callback(
     """Verify operator_id & message_id, update ledger, and return patched card response."""
     operator_id = str(event.get("operator", {}).get("open_id") or event.get("open_id") or "").strip()
     message_id = str(event.get("context", {}).get("open_message_id") or event.get("open_message_id") or "").strip()
-    action_value = event.get("action", {}).get("value") or {}
+    raw_action_value = event.get("action", {}).get("value") or {}
+    if isinstance(raw_action_value, str):
+        try:
+            raw_action_value = json.loads(raw_action_value)
+        except ValueError:
+            raw_action_value = {"raw": raw_action_value}
+    action_value = raw_action_value if isinstance(raw_action_value, dict) else {}
     form_value = event.get("action", {}).get("form_value") or {}
+    if isinstance(form_value, str):
+        try:
+            form_value = json.loads(form_value)
+        except ValueError:
+            form_value = {}
+    if not isinstance(form_value, dict):
+        form_value = {}
 
     if not operator_id or not message_id:
         raise ValueError("Missing operator open_id or open_message_id in callback event")
@@ -183,9 +175,37 @@ def handle_card_callback(
         raise PermissionError(f"Operator {operator_id} is not authorized to approve tasks")
 
     idempotency_key = str(action_value.get("idempotency_key") or "").strip()
-    approved = bool(action_value.get("approved", False))
-    choice_key = str(action_value.get("choice_key") or ("approve" if approved else "reject"))
-    comment = str(form_value.get("comment") or "").strip()
+    if not idempotency_key:
+        resolved = ledger.find_by_approval_message(message_id)
+        if resolved is not None:
+            idempotency_key = resolved.idempotency_key
+    if not idempotency_key:
+        raise ValueError("Missing idempotency_key in callback action value and no task bound to message")
+    custom = str(form_value.get("other") or "").strip()
+    comment = str(form_value.get("comment") or custom or "").strip()
+    if custom and form_value.get("comment") and form_value.get("comment") != custom:
+        comment = f"{form_value['comment']}；{custom}"
+    raw_choice = str(action_value.get("choice_key") or form_value.get("choice") or "").strip()
+    choice_key = {
+        "确认发布": "approve",
+        "仅存草稿": "draft_only",
+        "暂不发布": "reject",
+        "其他": "other",
+    }.get(raw_choice, raw_choice)
+    if not choice_key and custom:
+        choice_key = "other"
+    if not choice_key:
+        approved_hint = action_value.get("approved")
+        choice_key = "approve" if approved_hint is True else "reject"
+    if choice_key == "other":
+        approved = False
+    elif isinstance(action_value.get("approved"), bool):
+        approved = bool(action_value["approved"])
+    else:
+        approved = choice_key == "approve"
+    if choice_key not in {opt.key for opt in DEFAULT_OPTIONS} and choice_key != "other":
+        valid = ", ".join(opt.key for opt in DEFAULT_OPTIONS)
+        raise ValueError(f"Unsupported choice_key: {choice_key!r}; expected one of {valid}, other")
 
     updated_task = ledger.record_decision(
         idempotency_key=idempotency_key,
@@ -193,10 +213,21 @@ def handle_card_callback(
         operator_id=operator_id,
         approved=approved,
         comment=comment,
+        draft_only=choice_key == "draft_only",
     )
     label_map = {opt.key: opt.label for opt in DEFAULT_OPTIONS}
+    label_map["other"] = "其他（自定义指令）"
     patched_card = build_decided_card(updated_task, label_map.get(choice_key, choice_key), operator_id, comment)
-    return {"card": {"type": "raw", "data": patched_card}}
+    return {
+        "card": {"type": "raw", "data": patched_card},
+        "decision": {
+            "idempotency_key": idempotency_key,
+            "choice_key": choice_key,
+            "approved": approved,
+            "comment": comment,
+            "task_status": updated_task.status.value,
+        },
+    }
 
 
 class FeishuClient:

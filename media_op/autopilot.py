@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .feishu_card import FeishuClient, load_env
+from .dsbot_bridge import DSBotReporter
+from .feishu_card import load_env
 from .ledger import PublishLedger, TaskStatus
 from .publisher import (
     EaselBilibiliAdapter,
@@ -119,23 +120,16 @@ def run_manifest(
     return results
 
 
-def notify_publish_result(client: FeishuClient, receive_id: str, receive_id_type: str, task_status: TaskStatus, platform: str, title: str, url: str) -> str:
-    """Send concise link + status card to Feishu upon publish completion."""
+def notify_publish_result(reporter: DSBotReporter, task_status: TaskStatus, platform: str, title: str, url: str) -> str:
+    """Report publish result to DSbot; media_Bot decides how to surface it in Feishu."""
     link_line = f"**链接**：{url}" if url else "**链接**：已进入草稿/审核，请在创作中心查看"
-    card = {
-        "schema": "2.0",
-        "config": {"update_multi": True},
-        "header": {
-            "title": {"tag": "plain_text", "content": f"发布完成 · {platform}（{task_status.value}）"},
-            "template": "green" if task_status in {TaskStatus.PUBLISHED, TaskStatus.DRAFT, TaskStatus.REVIEWING} else "orange",
-        },
-        "body": {
-            "elements": [
-                {"tag": "markdown", "content": f"**标题**：{title}\n{link_line}"}
-            ]
-        },
-    }
-    return client.send_card(receive_id, receive_id_type, card, uuid=f"res-{platform}-{int(time.time())}")
+    text = f"**标题**：{title}\n{link_line}"
+    result = reporter.report(
+        text,
+        idempotency_key=f"res-{platform}-{int(time.time())}",
+        title=f"发布完成 · {platform}（{task_status.value}）",
+    )
+    return str((result or {}).get("runId") or "") if isinstance(result, dict) else ""
 
 
 def main() -> int:

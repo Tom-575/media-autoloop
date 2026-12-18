@@ -1,4 +1,4 @@
-"""Generate Bilibili TV QR code, send it to Feishu via media_bot, and poll until scanned."""
+"""Generate Bilibili TV QR code, report it to DSbot for Feishu delivery, and poll until scanned."""
 
 from __future__ import annotations
 
@@ -8,42 +8,18 @@ import json
 import os
 import sys
 import time
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .accounts import update_account_status_in_bitable
-from .feishu_card import FeishuClient, build_qr_login_card, load_env
+from .dsbot_bridge import DSBotReporter
+from .feishu_card import FeishuClient, load_env
 
-
-def upload_png_bytes(client: FeishuClient, png_bytes: bytes, filename: str = "qr.png") -> str:
-    boundary = "----MediaOpFeishuBoundary7MA4YWxkTrZu0gW"
-    body = (
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="image_type"\r\n\r\nmessage\r\n'
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="image"; filename="{filename}"\r\n'
-        f"Content-Type: image/png\r\n\r\n"
-    ).encode("utf-8") + png_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
-    token = client.get_tenant_access_token()
-    req = urllib.request.Request(
-        f"{client.base_url}/im/v1/images",
-        data=body,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": f"multipart/form-data; boundary={boundary}",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    if data.get("code", 0) != 0:
-        raise RuntimeError(f"Feishu upload_image error {data.get('code')}: {data.get('msg')}")
-    return str(data["data"]["image_key"])
+SHARED_SCRIPTS = Path(r"E:\project\OPC\ai_media\services\easel\src\skills\shared\scripts")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Bilibili QR login via Feishu card.")
+    parser = argparse.ArgumentParser(description="Bilibili QR login via DSbot-delivered QR.")
     parser.add_argument("--env", default=".env")
     parser.add_argument("--cookie-out", required=True)
     parser.add_argument("--timeout", type=int, default=180)
@@ -51,29 +27,26 @@ def main() -> int:
 
     import segno
 
-    sys.path.insert(0, r"E:\project\OPC\ai_media\services\easel\src\skills\shared\scripts")
+    sys.path.insert(0, str(SHARED_SCRIPTS))
     import bili_login  # type: ignore
 
     load_env(args.env)
-    client = FeishuClient(os.environ["FEISHU_APP_ID"], os.environ["FEISHU_APP_SECRET"])
+    reporter = DSBotReporter(env_path=args.env)
     url, auth_code = bili_login._gen_qr()
 
+    qr_path = Path(args.cookie_out).resolve().parent / "bilibili_qr.png"
+    qr_path.parent.mkdir(parents=True, exist_ok=True)
     buf = io.BytesIO()
     segno.make(url, error="m").save(buf, kind="png", scale=8, border=2)
-    img_key = upload_png_bytes(client, buf.getvalue(), "bilibili_qr.png")
+    qr_path.write_bytes(buf.getvalue())
 
-    card = build_qr_login_card(
-        "bilibili",
-        img_key,
+    run_id = reporter.report(
         "请用 **哔哩哔哩手机 App** 扫描下方二维码登录（有效期约 3 分钟，扫完自动保存 Cookie 并更新多维表格）：",
+        idempotency_key=f"bili-qr-{int(time.time())}",
+        title="请扫码登录 · bilibili",
+        image_path=qr_path,
     )
-    mid = client.send_card(
-        os.environ["FEISHU_RECEIVE_ID"],
-        os.environ["FEISHU_RECEIVE_ID_TYPE"],
-        card,
-        uuid=f"bili-qr-{int(time.time())}",
-    )
-    print(f"BILI_QR_CARD_SENT message_id={mid}", flush=True)
+    print(f"BILI_QR_REPORTED run_id={run_id.get('runId') if isinstance(run_id, dict) else run_id}", flush=True)
 
     deadline = time.time() + args.timeout
     while time.time() < deadline:
@@ -104,27 +77,29 @@ def main() -> int:
             table_id = os.environ.get("FEISHU_BITABLE_TABLE_ID", "")
             if app_token and table_id:
                 now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-                update_account_status_in_bitable(client, app_token, table_id, "bilibili", "main-test", "已登录", now)
-            done_card = {
-                "schema": "2.0",
-                "config": {"update_multi": True},
-                "header": {"title": {"tag": "plain_text", "content": "已登录：bilibili"}, "template": "green"},
-                "body": {
-                    "elements": [
-                        {
-                            "tag": "markdown",
-                            "content": f"B站扫码成功！{saved_msg}，并同步更新多维表格状态为 **已登录**。",
-                        }
-                    ]
-                },
-            }
-            client.patch_card(mid, done_card)
+                bitable_client = FeishuClient(os.environ["FEISHU_APP_ID"], os.environ["FEISHU_APP_SECRET"])
+                update_account_status_in_bitable(bitable_client, app_token, table_id, "bilibili", "main-test", "已登录", now)
+            reporter.report(
+                f"B站扫码成功！{saved_msg}，并同步更新多维表格状态为 **已登录**。",
+                idempotency_key=f"bili-login-success-{int(time.time())}",
+                title="登录成功 · bilibili",
+            )
             print("BILI_LOGIN_SUCCESS", flush=True)
             return 0
         if code == 86038:
+            reporter.report(
+                "B站二维码已过期，请重新发起登录。",
+                idempotency_key=f"bili-login-expired-{int(time.time())}",
+                title="登录未完成 · bilibili",
+            )
             print("BILI_QR_EXPIRED", flush=True)
             return 2
         time.sleep(3)
+    reporter.report(
+        "B站二维码登录超时，请重新发起登录。",
+        idempotency_key=f"bili-login-timeout-{int(time.time())}",
+        title="登录未完成 · bilibili",
+    )
     print("BILI_QR_TIMEOUT", flush=True)
     return 3
 
